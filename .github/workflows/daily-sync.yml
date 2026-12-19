@@ -1,7 +1,7 @@
 name: Daily document sync
 on:
   schedule:
-    - cron: '58 10 * * *'
+    - cron: '21 12 * * *'
   workflow_dispatch:
 permissions:
   contents: write
