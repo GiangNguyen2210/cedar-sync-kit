@@ -4,3 +4,5 @@ poc
 data
 .env
 __pycache__
+.tools/
+.sync-state/

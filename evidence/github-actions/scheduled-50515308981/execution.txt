@@ -1,0 +1,2 @@
+Run: https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50515308981
+Trigger: schedule

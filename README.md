@@ -1,36 +1,47 @@
-# Support document sync
+# Support Document Sync
 
-One-shot Python job: Zendesk → Markdown → Gemini File Search, with SQLite state. Requires Python 3.12+, a Gemini **Free Tier project with billing disabled**, and an existing dedicated corpus store. The PoC store is retained separately; no store is created automatically.
+Python pipeline that collects OptiSigns support articles through Zendesk, converts them to Markdown, and incrementally synchronizes them with Gemini File Search.
 
 ## Setup and local run
 
+Python 3.10+ (Docker uses Python 3.12) and a Gemini Free Tier project with billing disabled. Set `GEMINI_API_KEY` securely in your environment, then use a dedicated empty corpus store for a fresh setup.
+
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-# Enter GEMINI_API_KEY securely in this terminal; never commit it.
-$env:GEMINI_STORE_NAME = 'fileSearchStores/YOUR_CORPUS_STORE'
-$env:CONFIRMED_FREE_TIER = 'true'
-.\.venv\Scripts\python.exe main.py --scrape-only
-.\.venv\Scripts\python.exe -m unittest -v
-# Live upload only after account/store authorization:
-.\.venv\Scripts\python.exe main.py
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+$env:GEMINI_STORE_NAME = "fileSearchStores/YOUR_STORE"
+$env:CONFIRMED_FREE_TIER = "true"
+& $py main.py
+& $py -m unittest -v
 ```
 
-See `.env.sample` for configuration (not loaded automatically). The corpus contains at least 30 latest-updated articles including YouTube article `360051014713`. Every run also revisits all previously tracked IDs. Relative links, headings and fenced code remain in Markdown; source URLs are included. Source deletions fail visibly; automatic removal is outside this version.
+See `.env.sample` for configuration (not loaded automatically). Preserve `data/sync.sqlite3`; never pair an existing populated store with empty state.
 
-## Chunking and consistency
+## Docker
 
-Managed whitespace chunking: max 400 whitespace-delimited words, overlap 50 (not model tokenizer tokens), balancing article context against duplication. Each article is one Markdown document. `embedded_files` counts successful new/replacement indexing in this run. `embedded_chunks` is `null`: a provider-indexed total was not exposed in verified responses; retrieved contexts are not a substitute. This accepted limitation remains a rubric risk.
-
-SQLite persists committed hashes, document mappings and pending replacements. Updates index first, remove the old document, then commit. Chat should not run during replacement: this is not an atomic retrieval switch. An ambiguous upload stops rather than duplicating. Preserve `data/sync.sqlite3`; inspect remote documents and reconcile the pending row before retrying. Never reset state to retry. A stale `run.lock` requires confirming no run is active before removal.
-
-## Docker and daily job
-
-```text
+```powershell
 docker build -t support-sync .
-docker run --rm --env-file .env -v support-data:/data support-sync
+docker run --rm -e GEMINI_API_KEY -e GEMINI_STORE_NAME -e CONFIRMED_FREE_TIER -e DATA_DIR=/data --mount "type=bind,source=$($PWD.Path)\data,target=/data" support-sync
 ```
 
-GitHub Actions candidate: daily `17 0 * * *` UTC plus manual dispatch; Docker runs with decrypted SQLite from an encrypted durable `sync-state` branch. No cache fallback. A durable in-flight lease blocks unsafe recovery after interrupted runs. Setup, secrets, migration, $0 eligibility and recovery: [deployment runbook](GITHUB_ACTIONS_DEPLOYMENT.md). Workflow is prepared, **not yet published or cloud-verified**. Job logs URL: **pending approval/deployment**.
+## Synchronization and retrieval
 
-Assistant screenshot: [YouTube answer](evidence/assistant-answer.png), [question/config](evidence/assistant-question.png), [retrieved source](evidence/assistant-sources.png). Verified from user-provided screenshots. AI Studio Build will use the same corpus store and exact required prompt; native Playground equivalence and unavailable indexed-chunk count are accepted limitations. Existing synthetic PoC is not submission evidence for YouTube. Mock tests do not establish live upload or cloud success.
+The corpus contains at least 30 articles, including the required YouTube guide. SHA-256 hashes identify new, updated and unchanged content. SQLite tracks document mappings and pending updates. Gemini handles whitespace chunking (400 words, overlap 50), embedding and retrieval.
+
+Successful indexing is logged as `embedded_files`. Total provider-indexed chunks are unavailable through the verified interface; `embedded_chunks` is therefore null.
+
+## Deployment and verified results
+
+GitHub Actions is configured to run the Docker job daily at 12:21 UTC (19:21 ICT), using encrypted durable SQLite checkpoints.
+
+- [Successful hosted execution](https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50477452721)
+- [Successful automatic execution](https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50515308981) | [Evidence](evidence/github-actions/scheduled-50515308981). GitHub scheduling may be delayed.
+- [Deployment and recovery guide](GITHUB_ACTIONS_DEPLOYMENT.md)
+- [30 documents indexed](evidence/local); [unchanged run skipped 30](evidence/local/unchanged-sync-evidence.json); [updated-document verification](evidence/updated-sync.json); 11 tests passed.
+
+## Assistant verification
+
+[YouTube answer](evidence/assistant-answer.png) | [Configuration](evidence/assistant-question.png) | [Retrieved sources](evidence/assistant-sources.png)
+
+Verified using AI Studio Build with the required system instruction and the existing corpus store. Native Playground integration was unavailable.

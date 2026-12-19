@@ -2,13 +2,13 @@
 
 ## Eligibility / $0 gate
 
-Use a standard ubuntu-latest hosted runner. Before publishing/enabling, inspect Actions availability, remaining included compute/storage for the actual account and repository visibility, and billing controls that block paid overage. A private repo can consume included quota; do not assume unlimited free usage. Do not enable paid usage. Keep SYNC_ENABLED repository variable absent/false until all gates pass. No repository was created or published by this preparation.
+Use a standard ubuntu-latest hosted runner. Before publishing/enabling, inspect Actions availability, remaining included compute/storage for the actual account and repository visibility, and billing controls that block paid overage. A private repo can consume included quota; do not assume unlimited free usage. Do not enable paid usage. Keep SYNC_ENABLED repository variable absent/false until all gates pass. The private repository has been published and its manual execution verified.
 
 ## Durable state architecture
 
 The same repository has a dedicated `sync-state` branch containing ONLY authenticated-encrypted `sync.sqlite3.enc` (and transient IN_FLIGHT marker). It is the source of truth, not Actions cache/artifacts. Encryption uses the established cryptography Fernet implementation with SYNC_STATE_KEY supplied from GitHub Secrets. Preserve a secure offline copy of this key: losing it makes the checkpoint unreadable. Do not commit plaintext state, keys, runtime directories, or SQLite snapshots, including in Git history. Encrypted history persists; restrict repository access where possible.
 
-The default-branch workflow checks out code and state separately, decrypts to an ephemeral runtime directory, validates at least 30 committed mappings to the exact corpus store, builds the existing Dockerfile, persists an IN_FLIGHT lease, then runs Docker with that state. No empty-state fallback. Daily schedule is 00:17 UTC / 07:17 Bangkok; manual workflow_dispatch uses the default branch. Scheduled execution can be delayed/dropped by GitHub, and public inactive repositories can have schedules disabled. This is best-effort daily scheduling, not an exact-time SLA.
+The default-branch workflow checks out code and state separately, decrypts to an ephemeral runtime directory, validates at least 30 committed mappings to the exact corpus store, builds the existing Dockerfile, persists an IN_FLIGHT lease, then runs Docker with that state. No empty-state fallback. Daily schedule is 12:21 UTC / 19:21 ICT; manual workflow_dispatch uses the default branch. Scheduled execution can be delayed/dropped by GitHub, and public inactive repositories can have schedules disabled. This is best-effort daily scheduling, not an exact-time SLA.
 
 ## Bootstrap AFTER repository/push approval
 
@@ -38,4 +38,4 @@ The sync-evidence artifact contains only an allowlisted last-run summary and exe
 - Only after remote reconciliation and a validated encrypted checkpoint are committed together may IN_FLIGHT be removed and scheduling re-enabled. Never roll back to stale state without reconciling remote documents.
 - Do not use Actions 'rerun all jobs' to bypass safety. Workflow has a single concurrency group and cancel-in-progress=false, but lost-runner atomicity is handled by the durable lease, not by concurrency alone.
 
-No Railway resources/billing are required. Railway preparation is superseded. Rebuild Docker for current guards before first hosted execution. No cloud execution has been verified yet.
+No Railway resources/billing are required. Railway preparation is superseded. Rebuild Docker for current guards before first hosted execution. Manual cloud execution verified: https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50477452721. Native scheduled execution verified: https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50515308981. Trigger: schedule; 30 skipped, 0 failed. Execution was delayed by approximately 4 hours 48 minutes.

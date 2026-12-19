@@ -1,0 +1,2 @@
+Run: https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50477452721
+Trigger: workflow_dispatch

@@ -1,0 +1,14 @@
+{
+  "timestamp": "2026-12-19T17:09:02.749749+00:00",
+  "status": "success",
+  "added": 0,
+  "updated": 0,
+  "skipped": 30,
+  "failed": 0,
+  "embedded_files": 0,
+  "embedded_chunks": null,
+  "chunk_count_reason": "Provider total not exposed in verified interface",
+  "duration_seconds": 1.12,
+  "mode": "sync",
+  "fetched_articles": 30
+}
