@@ -1,0 +1,2 @@
+{"timestamp": "2026-12-19T07:36:44.130475+00:00", "added": 0, "updated": 0, "skipped": 0, "embedded_files": 0, "embedded_chunks": null, "chunk_count_reason": "Provider total not exposed in verified interface", "failed": 0, "status": "success", "fetched_articles": 30, "mode": "scrape-only", "duration_seconds": 3.72}
+exit_code=0

@@ -1,0 +1,20 @@
+{
+  "status": "PASS",
+  "timestamp": "2026-12-19T07:47:38.169623+00:00",
+  "store": "fileSearchStores/p02probef17ad8c21c77-euzv2lmwu4wl",
+  "original_document": "fileSearchStores/p02probef17ad8c21c77-euzv2lmwu4wl/documents/p02fixturemd-jb79blt2spgq",
+  "corpus_snapshot_before": "76dbb640565a848ed27000d2a4fd9c92f4de08c2aaaaedda1c6e1c34ed32a1ab",
+  "old_hash": "8e269d99305d38062671fa7b7d5ffa19933e10a0a8a657116a7a043d5003203a",
+  "expected_new_hash": "58458efba04724d69394acaf3fdef6831ddbb2f9aadc410bcb52f5f86973458c",
+  "result": "updated",
+  "committed_hash": "58458efba04724d69394acaf3fdef6831ddbb2f9aadc410bcb52f5f86973458c",
+  "new_document": "fileSearchStores/p02probef17ad8c21c77-euzv2lmwu4wl/documents/syntheticupdatev2md-fb0yzhlq8bvo",
+  "pending_phase": null,
+  "new_document_state": "DocumentState.STATE_ACTIVE",
+  "remote_documents": [
+    "fileSearchStores/p02probef17ad8c21c77-euzv2lmwu4wl/documents/syntheticupdatev2md-fb0yzhlq8bvo"
+  ],
+  "old_removed": true,
+  "unchanged_result": "skipped",
+  "corpus_snapshot_after": "76dbb640565a848ed27000d2a4fd9c92f4de08c2aaaaedda1c6e1c34ed32a1ab"
+}

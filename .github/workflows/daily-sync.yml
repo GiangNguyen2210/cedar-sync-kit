@@ -1,0 +1,101 @@
+name: Daily document sync
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: corpus-sync-single-writer
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: vars.SYNC_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: sync-state
+          path: durable
+          fetch-depth: 1
+      - name: Restore and validate existing encrypted state
+        env:
+          SYNC_STATE_KEY: ${{ secrets.SYNC_STATE_KEY }}
+        run: |
+          set -euo pipefail
+          test ! -f durable/IN_FLIGHT
+          test -s durable/sync.sqlite3.enc
+          python -m pip install cryptography==51.0.1
+          cd app
+          python -m scripts.state_cipher decrypt ../durable/sync.sqlite3.enc ../runtime/sync.sqlite3
+          python -m scripts.state_cipher validate ../runtime/sync.sqlite3
+      - name: Build existing Docker pipeline
+        run: docker build -t support-sync:actions app
+      - name: Persist fail-closed execution lease before any provider mutation
+        id: lease
+        working-directory: durable
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          printf '%s\n' "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" > IN_FLIGHT
+          git add IN_FLIGHT
+          git commit -m 'Mark sync in flight'
+          git push origin HEAD:sync-state
+      - name: Run one-shot sync
+        id: execute
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          docker run --rm --stop-timeout 30 \
+            -e GEMINI_API_KEY \
+            -e GEMINI_STORE_NAME=fileSearchStores/supportcorpus-ohechzol9lfz \
+            -e CONFIRMED_FREE_TIER=true -e REQUIRE_EXISTING_STATE=true \
+            -e SYNC_ENABLED=true -e DATA_DIR=/data -e ARTICLE_LIMIT=30 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/runtime,target=/data" \
+            support-sync:actions
+      - name: Persist encrypted state even after sync failure
+        if: ${{ always() && steps.lease.outcome == 'success' && (steps.execute.outcome == 'success' || steps.execute.outcome == 'failure') }}
+        env:
+          SYNC_STATE_KEY: ${{ secrets.SYNC_STATE_KEY }}
+        run: |
+          set -euo pipefail
+          cd app
+          python -m scripts.state_cipher encrypt ../runtime/sync.sqlite3 ../durable/next.enc
+          cd ../durable
+          mv next.enc sync.sqlite3.enc
+          # Removing the lease and saving state is one remote Git commit.
+          rm IN_FLIGHT
+          git add sync.sqlite3.enc IN_FLIGHT
+          git commit -m 'Checkpoint encrypted sync state'
+          git push origin HEAD:sync-state
+      - name: Sanitized last-run evidence
+        if: ${{ always() }}
+        run: |
+          mkdir -p submission
+          if test -f runtime/last-run.json; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          source = json.loads(Path('runtime/last-run.json').read_text())
+          fields = ('timestamp', 'status', 'added', 'updated', 'skipped', 'failed', 'embedded_files', 'embedded_chunks', 'chunk_count_reason', 'duration_seconds', 'mode', 'fetched_articles')
+          Path('submission/last-run.json').write_text(json.dumps({k:source[k] for k in fields if k in source}, indent=2))
+          PY
+          fi
+          printf 'Run: %s/%s/actions/runs/%s\nTrigger: %s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_EVENT_NAME" > submission/execution.txt
+          cat submission/execution.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: sync-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: submission/
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Remove runner plaintext state
+        if: ${{ always() }}
+        run: rm -rf -- "$GITHUB_WORKSPACE/runtime"
