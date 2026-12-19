@@ -52,7 +52,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          docker run --rm --stop-timeout 30 \
+          docker run --rm --user "$(id -u):$(id -g)" --stop-timeout 30 \
             -e GEMINI_API_KEY \
             -e GEMINI_STORE_NAME=fileSearchStores/supportcorpus-ohechzol9lfz \
             -e CONFIRMED_FREE_TIER=true -e REQUIRE_EXISTING_STATE=true \
