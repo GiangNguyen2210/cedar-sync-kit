@@ -1,0 +1,13 @@
+name: Scheduler smoke test
+on:
+  schedule:
+    - cron: '50 12 19 12 *'
+    - cron: '7 13 19 12 *'
+permissions: {}
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify scheduler
+        run: date -u
