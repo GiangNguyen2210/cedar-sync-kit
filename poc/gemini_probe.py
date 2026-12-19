@@ -12,12 +12,14 @@ STATE = ROOT / 'probe-state.json'
 EVIDENCE = ROOT / 'probe-evidence.json'
 
 
+# Save probe state atomically.
 def save(path, value):
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding='utf-8')
     temporary.replace(path)
 
 
+# Run a bounded probe against recorded resources without automatic retries.
 def main():
     parser = argparse.ArgumentParser(__doc__)
     parser.add_argument('action', choices=['prepare', 'query', 'inspect', 'cleanup'])
@@ -39,7 +41,7 @@ def main():
             sys.exit('STOP: probe already attempted; use inspect/query/cleanup. Do not recreate resources.')
         state = {'creation_attempted': True, 'queries_attempted': 0,
                  'upload_attempted': False, 'marker': secrets.token_hex(16)}
-        save(STATE, state)  # Never retry ambiguous creates automatically.
+        save(STATE, state)
         fixture = ROOT / 'fixture.md'
         fixture.write_text('# P02 synthetic fixture\n\nArticle URL: https://example.invalid/p02-fixture\n\n'
                            'The synthetic OptiSigns probe recovery code is ' + state['marker'] + '.\n', encoding='utf-8')
@@ -88,7 +90,6 @@ def main():
                 sys.exit('Maximum two query attempts reached (including failed requests).')
             state['queries_attempted'] += 1
             save(STATE, state)
-            # The answer marker is deliberately absent from this request.
             response = client.models.generate_content(
                 model='gemini-3.5-flash-lite',
                 contents='What is the synthetic OptiSigns probe recovery code? Cite the document and its Article URL.',
@@ -118,7 +119,6 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as exc:
-        # Do not print exception text/URLs: they might contain credentials.
         print('STOP:', type(exc).__name__, 'status:', getattr(exc, 'code', 'unknown'),
               'No automatic retry. Resources, if any, retained; inspect state.', file=sys.stderr)
         sys.exit(1)

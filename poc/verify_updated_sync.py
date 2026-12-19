@@ -16,6 +16,7 @@ WORK = ROOT / 'data' / 'update-verification'
 EVIDENCE = ROOT / 'evidence' / 'updated-sync.json'
 
 
+# Verify a PoC replacement with isolated state, preserving the corpus.
 def main():
     parser = argparse.ArgumentParser(__doc__)
     parser.add_argument('--confirmed-free-tier', action='store_true')
@@ -29,6 +30,7 @@ def main():
     if WORK.exists():
         raise RuntimeError('Verification was already attempted; inspect its evidence/state before another run')
     corpus_path = ROOT / 'data' / 'sync.sqlite3'
+    # Fingerprint corpus state through a read-only database connection.
     def corpus_snapshot():
         if not corpus_path.exists():
             return None
@@ -39,7 +41,6 @@ def main():
             connection.close()
     before = corpus_snapshot()
     provider = Gemini(store)
-    # Reuse original fixture as version 1; seed ONLY isolated verification state.
     documents = list(provider.client.file_search_stores.documents.list(parent=store))
     expected = probe['operation'].split('/upload/operations/')[-1]
     originals = [d for d in documents if d.name.endswith('/documents/' + expected)]
@@ -72,7 +73,6 @@ def main():
         report.update(result=result, committed_hash=row[0], new_document=row[1], pending_phase=row[4])
         new = provider.client.file_search_stores.documents.get(name=row[1])
         report['new_document_state'] = str(new.state)
-        # Bounded read-only polling for old version disappearance; never upload again.
         deadline = time.monotonic() + 60
         while True:
             names = [d.name for d in provider.client.file_search_stores.documents.list(parent=store)]

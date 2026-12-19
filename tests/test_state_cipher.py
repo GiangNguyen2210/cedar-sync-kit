@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from scripts.state_cipher import transform
 
 class StateCipherTests(unittest.TestCase):
+    # Verify encrypted snapshots preserve pending state and reject tampering.
     def test_roundtrip_pending_state_and_tamper_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

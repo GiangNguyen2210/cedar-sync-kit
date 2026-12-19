@@ -10,6 +10,7 @@ from main import Gemini, safe_error
 EXPECTED = 'fileSearchStores/supportcorpus-ohechzol9lfz'
 ID = '360051014713'
 
+# Clear only the expected uncommitted upload when the store is empty.
 def clear_pending(connection, store, documents):
     if store != EXPECTED or documents:
         raise RuntimeError('Refusing recovery: store differs or remote documents exist')
@@ -20,6 +21,7 @@ def clear_pending(connection, store, documents):
     connection.commit()
 
 
+# Inspect recovery and apply it only after confirmation and backup.
 def main():
     parser = argparse.ArgumentParser(__doc__)
     parser.add_argument('--apply', action='store_true')
@@ -31,7 +33,6 @@ def main():
     if (directory / 'run.lock').exists():
         raise RuntimeError('Sync lock exists; do not reconcile during sync')
     provider = Gemini(EXPECTED)
-    # Exhaust the paginated list: no upload or generation requests.
     docs = list(provider.client.file_search_stores.documents.list(parent=EXPECTED))
     store = provider.client.file_search_stores.get(name=EXPECTED)
     if any(int(getattr(store, key, 0) or 0) for key in ('active_documents_count', 'pending_documents_count', 'failed_documents_count')):

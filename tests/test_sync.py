@@ -5,22 +5,26 @@ from main import State, digest, markdown, sync_one
 
 
 class FakeProvider:
+    # Initialize the fake provider counters and failure flag.
     def __init__(self):
         self.uploads = 0
         self.deleted = []
         self.fail = False
 
+    # Simulate an upload or a configured timeout.
     def upload(self, path):
         self.uploads += 1
         if self.fail:
             raise TimeoutError()
         return 'documents/' + str(self.uploads)
 
+    # Record a simulated document deletion.
     def delete(self, name):
         self.deleted.append(name)
 
 
 class SyncTests(unittest.TestCase):
+    # Verify initial, unchanged and replacement synchronization.
     def test_initial_unchanged_updated(self):
         with tempfile.TemporaryDirectory() as directory:
             state = State(Path(directory) / 'state.db')
@@ -33,6 +37,7 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(state.row('1')[0], digest('second'))
             state.db.close()
 
+    # Verify an ambiguous upload is neither committed nor repeated.
     def test_failed_upload_not_committed_or_retried(self):
         with tempfile.TemporaryDirectory() as directory:
             state = State(Path(directory) / 'state.db')
@@ -46,12 +51,14 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(provider.uploads, 1)
             state.db.close()
 
+    # Verify deletion recovery reuses the indexed replacement.
     def test_cleanup_failure_resumes_without_reupload(self):
         with tempfile.TemporaryDirectory() as directory:
             state = State(Path(directory) / 'state.db')
             provider = FakeProvider()
             sync_one(state, provider, '1', 'first', Path('1.md'))
             original = provider.delete
+            # Simulate a document deletion timeout.
             def failure(name):
                 raise TimeoutError()
             provider.delete = failure
@@ -63,6 +70,7 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(provider.uploads, 2)
             state.db.close()
 
+    # Verify headings, code, relative links and source URLs survive conversion.
     def test_markdown_structure(self):
         result = markdown({'title': 'Title', 'html_url': 'https://example.org/a',
             'body': '<nav>REMOVE</nav><h2>Steps</h2><a href="../other">Next</a><pre><code>print(1)\nprint(2)</code></pre>'})
@@ -73,6 +81,7 @@ class SyncTests(unittest.TestCase):
         self.assertNotIn('REMOVE', result)
         self.assertIn('Article URL: https://example.org/a', result)
 
+    # Verify newline normalization and content-sensitive hashes.
     def test_hash_normalizes_newlines(self):
         self.assertEqual(digest('a\r\nb'), digest('a\nb'))
         self.assertNotEqual(digest('a'), digest('b'))
@@ -82,6 +91,7 @@ if __name__ == '__main__':
     unittest.main()
 
 class MigrationGuardTests(unittest.TestCase):
+    # Verify missing state is rejected without creating a database.
     def test_missing_state_refused_without_creating_database(self):
         from main import validate_existing_state
         with tempfile.TemporaryDirectory() as directory:
@@ -90,6 +100,7 @@ class MigrationGuardTests(unittest.TestCase):
                 validate_existing_state(path, 'fileSearchStores/corpus')
             self.assertFalse(path.exists())
 
+    # Verify mismatched stores and pending operations block migration.
     def test_wrong_store_or_pending_refused(self):
         from main import validate_existing_state
         with tempfile.TemporaryDirectory() as directory:

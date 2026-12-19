@@ -9,13 +9,13 @@ from main import validate_existing_state
 
 STORE = 'fileSearchStores/supportcorpus-ohechzol9lfz'
 
+# Encrypt or decrypt a snapshot without overwriting the destination.
 def transform(action, source, destination):
     cipher = Fernet(os.environ['SYNC_STATE_KEY'].encode('ascii'))
     if destination.exists():
         raise RuntimeError('Destination exists; refuse overwrite')
     destination.parent.mkdir(parents=True, exist_ok=True)
     if action == 'encrypt':
-        # Snapshot supports pending operations too; they must survive failed runs.
         reader = sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)
         try:
             with tempfile.TemporaryDirectory() as directory:

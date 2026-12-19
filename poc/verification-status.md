@@ -24,7 +24,7 @@
 - Updated article live verification: BLOCKED in Codex because GEMINI_API_KEY is absent. Script poc/verify_updated_sync.py prepared to reuse original PoC fixture in the original PoC store with separate SQLite data/update-verification/sync.sqlite3. Not executed live yet.
 - Regression tests: 8 passed in this phase. Corpus database was opened read-only for inspection only; no live corpus sync run.
 - Updated live sync evidence read and verified: updated, STATE_ACTIVE, old_removed=true, new committed hash matches expected, subsequent skipped; corpus logical snapshots before/after identical.
-- Railway preparation: runbook RAILWAY_DEPLOYMENT.md; SQLite backup snapshot validated with 30 committed mappings and no pending state. No Railway resources created.
+- Railway preparation: runbook [docs/RAILWAY_DEPLOYMENT.md](../docs/RAILWAY_DEPLOYMENT.md); SQLite backup snapshot validated with 30 committed mappings and no pending state. No Railway resources created.
 - Added SYNC_ENABLED and REQUIRE_EXISTING_STATE safety guards; 10 regression tests pass. Docker image must be rebuilt for these new guards before cloud deployment.
 - Railway eligibility pending user confirmation: Free has no cron, Trial supports cron. No paid billing authorized.
 

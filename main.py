@@ -13,6 +13,7 @@ BASE = 'https://support.optisigns.com'
 YOUTUBE = '360051014713'
 
 
+# Format an error while redacting credentials.
 def safe_error(exc):
     message = str(getattr(exc, 'message', None) or exc)
     for name, value in os.environ.items():
@@ -24,11 +25,13 @@ def safe_error(exc):
     return {'error_type': type(exc).__name__, 'http_status': getattr(exc, 'code', None), 'message': message[:2000]}
 
 
+# Configure Markdown uploads with bounded whitespace chunks.
 def upload_config(name):
     return {'display_name': name, 'mime_type': 'text/markdown',
             'chunking_config': {'white_space_config': {'max_tokens_per_chunk': 400, 'max_overlap_tokens': 50}}}
 
 
+# Convert an HTML article into clean Markdown.
 def markdown(article):
     from bs4 import BeautifulSoup
     from markdownify import markdownify
@@ -39,14 +42,17 @@ def markdown(article):
     return f"# {article['title']}\n\nArticle URL: {article['html_url']}\n\n{body}\n"
 
 
+# Hash content with normalized line endings.
 def digest(text):
     return hashlib.sha256(text.replace('\r\n', '\n').encode('utf-8')).hexdigest()
 
 
+# Fetch the required YouTube article and a bounded Zendesk corpus.
 def fetch(limit):
     import httpx
     articles = {}
     with httpx.Client(timeout=30, follow_redirects=True) as client:
+        # Fetch a same-host page with bounded retries for transient errors.
         def get(url):
             if not url.startswith(BASE + '/'):
                 raise ValueError('Unexpected pagination host')
@@ -61,8 +67,6 @@ def fetch(limit):
                 return response.json()
         article = get(f'{BASE}/api/v2/help_center/en-us/articles/{YOUTUBE}.json')['article']
         articles[str(article['id'])] = article
-        # Bounded corpus: required article plus newest updated articles. Previously
-        # tracked articles are fetched separately by main so they never silently vanish.
         url = f'{BASE}/api/v2/help_center/en-us/articles.json?per_page=100&sort_by=updated_at&sort_order=desc'
         while url and len(articles) < limit:
             page = get(url)
@@ -78,33 +82,38 @@ def fetch(limit):
 
 
 class State:
+    # Open the synchronization database and create its tables.
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         self.db.execute('CREATE TABLE IF NOT EXISTS articles (id TEXT PRIMARY KEY, hash TEXT, document TEXT, pending_hash TEXT, pending_document TEXT, phase TEXT)')
         self.db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
         self.db.commit()
 
+    # Read the committed and pending state for an article.
     def row(self, identity):
         return self.db.execute('SELECT hash,document,pending_hash,pending_document,phase FROM articles WHERE id=?', (identity,)).fetchone()
 
+    # Persist an upload intent before contacting the provider.
     def pending(self, identity, value):
         self.db.execute("INSERT INTO articles(id,pending_hash,phase) VALUES (?,?,'uploading') ON CONFLICT(id) DO UPDATE SET pending_hash=excluded.pending_hash,phase='uploading'", (identity, value))
         self.db.commit()
 
+    # Record the indexed replacement before removing the old document.
     def uploaded(self, identity, document):
         self.db.execute("UPDATE articles SET pending_document=?,phase='indexed' WHERE id=?", (document, identity))
         self.db.commit()
 
+    # Commit the replacement hash and document mapping.
     def commit(self, identity):
         self.db.execute('UPDATE articles SET hash=pending_hash,document=pending_document,pending_hash=NULL,pending_document=NULL,phase=NULL WHERE id=?', (identity,))
         self.db.commit()
 
 
+# Sync one article, refusing to repeat an upload with an unknown outcome.
 def sync_one(state, provider, identity, text, path):
     value = digest(text)
     row = state.row(identity)
     if row and row[4] == 'uploading':
-        # Unknown upload outcome: fail closed, never blindly duplicate a document.
         raise RuntimeError('Ambiguous pending upload; reconcile remote documents before retry')
     if row and row[4] == 'indexed':
         if row[1]:
@@ -124,6 +133,7 @@ def sync_one(state, provider, identity, text, path):
 
 
 class Gemini:
+    # Connect to an existing store without creating resources.
     def __init__(self, store):
         from google import genai
         from google.genai import types
@@ -131,6 +141,7 @@ class Gemini:
         self.store = store
         self.client.file_search_stores.get(name=store)
 
+    # Upload Markdown and confirm the indexed document is active.
     def upload(self, path):
         operation = self.client.file_search_stores.upload_to_file_search_store(
             file_search_store_name=self.store, file=str(path),
@@ -149,6 +160,7 @@ class Gemini:
             raise RuntimeError('Document not active')
         return name
 
+    # Delete a document, tolerating an already absent resource.
     def delete(self, name):
         try:
             self.client.file_search_stores.documents.delete(name=name, config={'force': True})
@@ -157,6 +169,7 @@ class Gemini:
                 raise
 
 
+# Reject missing, mismatched or pending state before migration.
 def validate_existing_state(path, store, minimum=30):
     if not path.is_file():
         raise RuntimeError('Existing synchronization database required; refusing empty-state sync')
@@ -178,6 +191,7 @@ def validate_existing_state(path, store, minimum=30):
         connection.close()
 
 
+# Run one guarded sync or scrape-only job and write its summary.
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--scrape-only', action='store_true')
@@ -217,12 +231,11 @@ def main():
             state.db.execute("INSERT OR IGNORE INTO settings VALUES ('store',?)", (store,))
             state.db.commit()
             provider = Gemini(store)
-        # Revisit tracked articles outside the latest selection.
         import httpx
         for (identity,) in state.db.execute('SELECT id FROM articles').fetchall():
             if identity not in articles:
                 r = httpx.get(f'{BASE}/api/v2/help_center/en-us/articles/{identity}.json', timeout=30)
-                r.raise_for_status()  # Never treat a failed fetch as deletion.
+                r.raise_for_status()
                 articles[identity] = r.json()['article']
         docs = directory / 'markdown'
         docs.mkdir(exist_ok=True)
@@ -255,6 +268,5 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as exc:
-        # Do not print request URLs or exception messages containing credentials.
         print(json.dumps(dict(status='failed', **safe_error(exc))))
         raise SystemExit(1)

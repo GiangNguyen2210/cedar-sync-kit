@@ -1,3 +1,5 @@
+> **Superseded:** Railway Trial expired. The active deployment uses [GitHub Actions](GITHUB_ACTIONS_DEPLOYMENT.md). This runbook is retained for history; do not deploy it.
+
 # Railway deployment runbook — PREPARATION ONLY
 
 Do not create resources, deploy, push code, add a card, or upgrade until the user confirms active Trial and authorizes deployment. Budget is $0 out of pocket; usage must stay within Trial credits. Free plan has no cron. Trial expiry ends this solution's scheduling eligibility; disclose expiry in submission. Record plan, remaining credits, expiry, and any account/network restrictions before proceeding. Do not select Hobby as a workaround.

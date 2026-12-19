@@ -1,10 +1,10 @@
 # Support Document Sync
 
-Python pipeline that collects OptiSigns support articles through Zendesk, converts them to Markdown, and incrementally synchronizes them with Gemini File Search.
+Python → Zendesk → Markdown → Gemini File Search, with incremental SQLite state.
 
-## Setup and local run
+## Setup and run
 
-Python 3.10+ (Docker uses Python 3.12) and a Gemini Free Tier project with billing disabled. Set `GEMINI_API_KEY` securely in your environment, then use a dedicated empty corpus store for a fresh setup.
+Requires Python 3.10+ (Docker: 3.12), a Gemini Free Tier project, and `GEMINI_API_KEY` set securely in your environment. For a fresh setup use a dedicated empty store; for an existing store restore its matching SQLite checkpoint first. `.env.sample` lists variables; `.env` is not loaded automatically.
 
 ```powershell
 python -m venv .venv
@@ -13,35 +13,21 @@ $py = ".\.venv\Scripts\python.exe"
 $env:GEMINI_STORE_NAME = "fileSearchStores/YOUR_STORE"
 $env:CONFIRMED_FREE_TIER = "true"
 & $py main.py
-& $py -m unittest -v
+& $py -m unittest discover -s tests -v
 ```
 
-See `.env.sample` for configuration (not loaded automatically). Preserve `data/sync.sqlite3`; never pair an existing populated store with empty state.
+Preserve `data/sync.sqlite3`; never run an existing populated store with empty state. To inspect ingestion without uploading: `& $py main.py --scrape-only`. Docker: `docker build -t support-sync .`, then run with the same environment and persistent data mounted at `/data` (see [deployment guide](docs/GITHUB_ACTIONS_DEPLOYMENT.md)).
 
-## Docker
+## Sync and daily job
 
-```powershell
-docker build -t support-sync .
-docker run --rm -e GEMINI_API_KEY -e GEMINI_STORE_NAME -e CONFIRMED_FREE_TIER -e DATA_DIR=/data --mount "type=bind,source=$($PWD.Path)\data,target=/data" support-sync
-```
+At least 30 articles include the YouTube guide. SHA-256 detects changes; SQLite tracks committed mappings and pending updates. Managed whitespace chunking uses **400 words with 50-word overlap**. Logs report indexed files; `embedded_chunks=null` because total provider-indexed chunks are unavailable through the verified interface. Retrieved contexts are not that total.
 
-## Synchronization and retrieval
+[Verified scheduled Docker execution and logs](https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50515308981) · [Saved execution evidence](evidence/github-actions/scheduled-50515308981). Daily cron: **12:21 UTC / 19:21 ICT**; GitHub may delay scheduling. Encrypted SQLite checkpoints persist on `sync-state`, with a fail-closed in-flight lease. Repository logs require access while private. [Setup/recovery](docs/GITHUB_ACTIONS_DEPLOYMENT.md); [Railway approach (superseded)](docs/RAILWAY_DEPLOYMENT.md).
 
-The corpus contains at least 30 articles, including the required YouTube guide. SHA-256 hashes identify new, updated and unchanged content. SQLite tracks document mappings and pending updates. Gemini handles whitespace chunking (400 words, overlap 50), embedding and retrieval.
+Verified: [30 indexed documents](evidence/local/corpus-upload-evidence.json), [unchanged run: 30 skipped](evidence/local/unchanged-sync-evidence.json), [updated-document replacement](evidence/updated-sync.json), and 11 regression tests.
 
-Successful indexing is logged as `embedded_files`. Total provider-indexed chunks are unavailable through the verified interface; `embedded_chunks` is therefore null.
+## Assistant screenshot
 
-## Deployment and verified results
+![Assistant answering how to add a YouTube video, with its source URL](evidence/assistant-answer.png)
 
-GitHub Actions is configured to run the Docker job daily at 12:21 UTC (19:21 ICT), using encrypted durable SQLite checkpoints.
-
-- [Successful hosted execution](https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50477452721)
-- [Successful automatic execution](https://github.com/GiangNguyen2210/cedar-sync-kit/actions/runs/50515308981) | [Evidence](evidence/github-actions/scheduled-50515308981). GitHub scheduling may be delayed.
-- [Deployment and recovery guide](GITHUB_ACTIONS_DEPLOYMENT.md)
-- [30 documents indexed](evidence/local); [unchanged run skipped 30](evidence/local/unchanged-sync-evidence.json); [updated-document verification](evidence/updated-sync.json); 11 tests passed.
-
-## Assistant verification
-
-[YouTube answer](evidence/assistant-answer.png) | [Configuration](evidence/assistant-question.png) | [Retrieved sources](evidence/assistant-sources.png)
-
-Verified using AI Studio Build with the required system instruction and the existing corpus store. Native Playground integration was unavailable.
+Verified in **AI Studio Build**, using the required system prompt and API-uploaded corpus; **not native Playground integration**. [Question/configuration](evidence/assistant-question.png) · [Retrieved sources](evidence/assistant-sources.png).
